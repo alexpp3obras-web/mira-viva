@@ -49,7 +49,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d1b1e;color:var(--in
 .btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .note{font-size:13px;opacity:.8;margin-top:12px}
 #big{font-size:64px;font-weight:700;color:var(--acc);line-height:1;margin:6px 0}
-#msg{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 6px);transform:translateX(-50%);font-size:13px;background:var(--glass);padding:4px 10px;border-radius:10px;pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+#msg{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 92px);transform:translateX(-50%);width:max-content;max-width:92vw;font-size:14px;line-height:1.35;text-align:center;background:rgba(150,20,20,.85);padding:8px 12px;border-radius:12px;cursor:pointer;z-index:5}
 #msg:empty{display:none}
 body:not(.playing) .play-only{display:none!important}
 @media (prefers-reduced-motion:reduce){#gun,#hurt,#banner{transition:none}}
@@ -415,6 +415,37 @@ function newGame() {
 
 /* ---------- Início: câmera + sensores ---------- */
 let camOK = false;
+function camErr(e) {
+  const n = e && e.name || '';
+  if (!window.isSecureContext) return 'A câmera só funciona em site HTTPS.';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return 'Este navegador não libera a câmera. Abra o link no Chrome (Android) ou Safari (iPhone), não dentro do WhatsApp/Instagram.';
+  if (n === 'NotAllowedError' || n === 'SecurityError') return 'Permissão da câmera negada. Toque no cadeado ao lado do endereço → Permissões → Câmera: Permitir, e recarregue.';
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'Nenhuma câmera encontrada neste aparelho.';
+  if (n === 'NotReadableError' || n === 'AbortError') return 'A câmera está ocupada por outro app. Feche os outros apps e toque aqui.';
+  return 'Câmera não abriu (' + (n || e) + '). Toque aqui para tentar de novo.';
+}
+async function startCam() {
+  const tries = [
+    { video: { facingMode: { exact: 'environment' } }, audio: false },
+    { video: { facingMode: 'environment' }, audio: false },
+    { video: true, audio: false }
+  ];
+  let err = null, st = null;
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    for (const c of tries) {
+      try { st = await navigator.mediaDevices.getUserMedia(c); break; }
+      catch (e) { err = e; if (e.name === 'NotAllowedError' || e.name === 'SecurityError') break; }
+    }
+  }
+  if (st) {
+    vid.srcObject = st; camOK = true; $('msg').textContent = '';
+    try { await vid.play(); } catch (e) { /* tenta de novo no próximo toque */ addEventListener('pointerdown', () => vid.play().catch(() => {}), { once: true }); }
+  } else {
+    camOK = false;
+    $('msg').textContent = camErr(err) + ' (modo demonstração)';
+  }
+}
+
 async function begin() {
   const btn = $('start'); btn.disabled = true; btn.textContent = 'Abrindo câmera...';
   try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume(); } catch (e) {}
@@ -422,22 +453,13 @@ async function begin() {
     if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') await DeviceOrientationEvent.requestPermission();
   } catch (e) {}
   addEventListener('deviceorientation', onOri);
-  if (!camOK) {
-    try {
-      const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-      vid.srcObject = st; await vid.play(); camOK = true;
-    } catch (e) {
-      camOK = false;
-      $('msg').textContent = location.protocol !== 'https:' && location.hostname !== 'localhost'
-        ? 'Câmera exige site em HTTPS — modo demonstração'
-        : 'Câmera indisponível aqui — modo demonstração';
-    }
-  }
-  setTimeout(() => { if (!view.gyro && S.mode === 'play') $('msg').textContent = ($('msg').textContent ? $('msg').textContent + ' · ' : '') + 'Sem giroscópio: arraste para mirar'; }, 1500);
+  if (!camOK) await startCam();
+  setTimeout(() => { if (!view.gyro && S.mode === 'play') $('msg').textContent = ($('msg').textContent ? $('msg').textContent + ' · ' : '') + 'Sem sensor de giro: arraste o dedo para mirar'; }, 1500);
   btn.disabled = false; btn.textContent = 'Começar caçada';
   newGame();
 }
 $('start').addEventListener('click', begin);
+$('msg').addEventListener('pointerdown', e => { e.stopPropagation(); if (!camOK) startCam(); else $('msg').textContent = ''; });
 $('again').addEventListener('click', newGame);
 
 /* ---------- Laço principal ---------- */
