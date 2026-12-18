@@ -64,6 +64,12 @@ input:focus{outline:none;border-color:var(--acc)}
 .btn{min-height:54px;width:100%;border:0;border-radius:16px;background:var(--acc);color:#fff;font:700 20px "Chakra Petch",sans-serif;cursor:pointer;box-shadow:0 8px 24px rgba(255,106,43,.35);margin-bottom:10px}
 .btn.alt{background:rgba(255,255,255,.14);box-shadow:none;font-size:17px}
 .btn:focus-visible,#pause:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+.seg button{min-height:52px;border-radius:14px;border:2px solid rgba(255,255,255,.3);background:rgba(0,0,0,.4);color:#fff;font:700 16px "Chakra Petch",sans-serif;cursor:pointer}
+.seg button[aria-checked=true]{border-color:var(--acc);background:rgba(255,106,43,.25)}
+.seg button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.ver{font-size:13px;opacity:.6;margin-top:4px}
+body.terror #vid{display:none}
 #big{font-size:60px;font-weight:700;color:var(--acc);line-height:1;margin:4px 0}
 body:not(.playing) .play-only{display:none!important}
 @media (max-height:640px){.pad{width:110px;height:110px}#gren{bottom:calc(env(safe-area-inset-bottom) + 9vh + 122px)}}
@@ -119,16 +125,22 @@ body:not(.playing) .play-only{display:none!important}
 <div class="ov" id="menu">
   <div class="card">
     <h1>Mira <span>Viva</span></h1>
-    <p>As criaturas estão vindo na sua direção. Segure a linha e passe de fase!</p>
+    <p>Celular parado: as criaturas vêm na sua direção. Segure a linha e passe de fase!</p>
     <div class="box"><ul>
-      <li><b>Mirar e atirar:</b> encoste o polegar em qualquer controle <b>MIRA</b> e arraste para mover a mira. Enquanto o dedo estiver no controle, a arma atira sem parar (munição infinita).</li>
-      <li><b>Granada:</b> o botão verde explode tudo perto da mira.</li>
-      <li><b>Caixas bônus:</b> atire nelas para ganhar granada ou vida.</li>
+      <li><b>MIRA:</b> encoste o polegar para atirar e arraste para mirar.</li>
+      <li><b>Granada:</b> botão verde, explode tudo perto da mira.</li>
+      <li><b>Caixas:</b> atire nelas para ganhar granada ou vida.</li>
     </ul></div>
+    <label id="fundolbl">Fundo do jogo</label>
+    <div class="seg" role="radiogroup" aria-labelledby="fundolbl">
+      <button type="button" role="radio" data-bg="terror" id="bgt">Terror (sem câmera)</button>
+      <button type="button" role="radio" data-bg="camera" id="bgc">Câmera ao vivo</button>
+    </div>
     <label for="nome">Nome do jogador</label>
     <input id="nome" maxlength="14" autocomplete="nickname" placeholder="Digite seu nome">
     <button class="btn" id="start">Começar</button>
     <div class="box"><b>Recordes</b><ol id="rank"></ol></div>
+    <div class="ver">versão 3 · celular parado, criaturas vêm de frente</div>
   </div>
 </div>
 
@@ -168,6 +180,7 @@ function resize() {
   HZ = H * 0.40;              // de onde as criaturas surgem
   GH = Math.min(W * .4, 200) * 270 / 200;
   aim.x = clamp(aim.x || W / 2, 20, W - 20); aim.y = clamp(aim.y || H * .45, 60, H - 40);
+  try { buildHorror(); } catch (e) { /* ainda não criado no primeiro resize */ }
 }
 addEventListener('resize', resize); resize();
 
@@ -593,7 +606,7 @@ $('msg').addEventListener('pointerdown', e => { e.stopPropagation(); if (!camOK)
 $('start').addEventListener('click', async () => {
   const btn = $('start'); btn.disabled = true; btn.textContent = 'Abrindo câmera...';
   try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume(); } catch (e) {}
-  if (!camOK) await startCam();
+  if (BG === 'camera') { if (!camOK) await startCam(); } else stopCam();
   btn.disabled = false; btn.textContent = 'Começar';
   newGame();
 });
@@ -601,7 +614,110 @@ $('nome').addEventListener('keydown', e => { if (e.key === 'Enter') $('start').c
 $('again').addEventListener('click', newGame);
 $('tomenu').addEventListener('click', () => { $('over').hidden = true; S.mode = 'menu'; S.cr = []; drawRank($('rank')); $('menu').hidden = false; });
 
-/* ---------- Fundo quando não há câmera ---------- */
+/* ---------- Escolha de fundo ---------- */
+let BG = store.get('miraviva-fundo', 'terror') === 'camera' ? 'camera' : 'terror';
+function setBG(v) {
+  BG = v; store.set('miraviva-fundo', v);
+  $('bgt').setAttribute('aria-checked', v === 'terror'); $('bgc').setAttribute('aria-checked', v === 'camera');
+  document.body.classList.toggle('terror', v === 'terror');
+  if (v === 'terror') { stopCam(); $('msg').textContent = ''; }
+}
+function stopCam() {
+  const st = vid.srcObject; if (st) st.getTracks().forEach(t => t.stop());
+  vid.srcObject = null; camOK = false;
+}
+$('bgt').addEventListener('click', () => setBG('terror'));
+$('bgc').addEventListener('click', () => setBG('camera'));
+setBG(BG);
+
+/* ---------- Fundo de terror: corredor abandonado (desenhado uma vez) ---------- */
+const bgc = document.createElement('canvas'), bx = bgc.getContext('2d');
+const ZEND = 7;
+function cor(z) { // retângulo do corredor na profundidade z (1 = perto, ZEND = fundo)
+  const A = W * .62, T = HZ * 1.08, B = (H - HZ) * 1.08;
+  return { l: W / 2 - A / z, r: W / 2 + A / z, t: HZ - T / z, b: HZ + B / z };
+}
+function quad(c, pts, fill) { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (const q of pts.slice(1)) c.lineTo(q[0], q[1]); c.closePath(); c.fillStyle = fill; c.fill(); }
+function buildHorror() {
+  const dpr = cv.width / W;
+  bgc.width = cv.width; bgc.height = cv.height;
+  const c = bx; c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const n = cor(1), e = cor(ZEND);
+  c.fillStyle = '#050406'; c.fillRect(0, 0, W, H);
+  let g = c.createLinearGradient(0, H, 0, HZ);
+  g.addColorStop(0, '#24221d'); g.addColorStop(1, '#0a0a09');
+  quad(c, [[n.l, n.b], [n.r, n.b], [e.r, e.b], [e.l, e.b]], g);            // chão
+  g = c.createLinearGradient(0, 0, 0, HZ); g.addColorStop(0, '#1b1a1d'); g.addColorStop(1, '#09090a');
+  quad(c, [[n.l, n.t], [n.r, n.t], [e.r, e.t], [e.l, e.t]], g);            // teto
+  g = c.createLinearGradient(0, 0, W / 2, 0); g.addColorStop(0, '#2a2427'); g.addColorStop(1, '#0b0a0b');
+  quad(c, [[n.l, n.t], [e.l, e.t], [e.l, e.b], [n.l, n.b]], g);            // parede esquerda
+  g = c.createLinearGradient(W, 0, W / 2, 0); g.addColorStop(0, '#262124'); g.addColorStop(1, '#0b0a0b');
+  quad(c, [[n.r, n.t], [e.r, e.t], [e.r, e.b], [n.r, n.b]], g);            // parede direita
+  // ladrilhos do chão
+  c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 1.5;
+  for (let z = 1.25; z < ZEND; z *= 1.22) { const q = cor(z); c.beginPath(); c.moveTo(q.l, q.b); c.lineTo(q.r, q.b); c.stroke(); }
+  for (let i = 1; i < 6; i++) { const f = i / 6; c.beginPath(); c.moveTo(n.l + (n.r - n.l) * f, n.b); c.lineTo(e.l + (e.r - e.l) * f, e.b); c.stroke(); }
+  // rodapé e faixa suja nas paredes
+  for (const side of ['l', 'r']) {
+    const y1 = z => { const q = cor(z); return q.b - (q.b - q.t) * .38; };
+    quad(c, [[n[side], y1(1)], [e[side], y1(ZEND)], [e[side], e.b], [n[side], n.b]], 'rgba(40,52,44,.55)');
+  }
+  // portas
+  for (const [z1, z2, side] of [[1.35, 1.75, 'l'], [2.3, 2.75, 'r'], [3.3, 3.8, 'l'], [4.6, 5.1, 'r']]) {
+    const a = cor(z1), b = cor(z2), ty = q => q.b - (q.b - q.t) * .66;
+    quad(c, [[a[side], ty(a)], [b[side], ty(b)], [b[side], b.b], [a[side], a.b]], '#3a2e2a');
+    const ins = (q, k) => q[side] + (side === 'l' ? 1 : -1) * 0;
+    const a2 = cor(z1 + .05), b2 = cor(z2 - .05);
+    quad(c, [[ins(a2), ty(a2) + 4 / z1], [ins(b2), ty(b2) + 4 / z2], [ins(b2), b2.b], [ins(a2), a2.b]], '#070506');
+  }
+  // manchas e arranhões
+  c.fillStyle = 'rgba(90,6,14,.55)';
+  for (const [z, fx, rx] of [[1.6, .3, 38], [2.6, .65, 22], [1.2, .72, 46], [4, .4, 12]]) { const q = cor(z); c.beginPath(); c.ellipse(q.l + (q.r - q.l) * fx, q.b - 4 / z, rx / z * 1.6, rx / z * .45, 0, 0, 7); c.fill(); }
+  c.strokeStyle = 'rgba(110,8,18,.7)'; c.lineWidth = 3;
+  { const q = cor(1.5); for (let i = 0; i < 4; i++) { const x = q.r + (W - q.r) * 0 - 6 - i * 0; c.beginPath(); c.moveTo(W - 34 - i * 10, H * .30 + i * 3); c.lineTo(W - 26 - i * 10, H * .48 + i * 5); c.stroke(); } }
+  { const q = cor(2.1); for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(q.l + 8 + i * 7, q.t + (q.b - q.t) * .32); c.lineTo(q.l + 12 + i * 7, q.t + (q.b - q.t) * .5); c.stroke(); } }
+  // fundo do corredor: escuridão
+  g = c.createRadialGradient(W / 2, HZ, 2, W / 2, HZ, (e.r - e.l));
+  g.addColorStop(0, '#000'); g.addColorStop(1, '#070607');
+  c.fillStyle = g; c.fillRect(e.l, e.t, e.r - e.l, e.b - e.t);
+}
+const LAMPS = [1.6, 2.7, 4.2];
+let flick = [1, 1, 1], eyesT = 0, eyesPos = .3;
+function drawHorror(dt) {
+  ctx.drawImage(bgc, 0, 0, W, H);
+  // lâmpadas que piscam
+  LAMPS.forEach((z, i) => {
+    if (Math.random() < .04) flick[i] = Math.random() < .5 ? .1 : rnd(.5, 1);
+    else flick[i] += (1 - flick[i]) * .05;
+    const q = cor(z), y = q.t + 6 / z, f = flick[i] * (i === 1 ? .55 + .45 * (Math.sin(S.t * 23) > .6 ? 0 : 1) : 1);
+    const g = ctx.createRadialGradient(W / 2, y, 2, W / 2, q.b, (q.b - y) * 1.1);
+    g.addColorStop(0, `rgba(255,236,190,${.28 * f})`); g.addColorStop(1, 'rgba(255,236,190,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(W / 2 - 14 / z, y); ctx.lineTo(W / 2 + 14 / z, y); ctx.lineTo(q.r * .9 + W * .05, q.b); ctx.lineTo(q.l * .9 + W * .05, q.b); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = `rgba(255,240,200,${.35 + .65 * f})`; ctx.fillRect(W / 2 - 26 / z, y - 3 / z, 52 / z, 6 / z);
+  });
+  // névoa no fundo do corredor
+  const e = cor(ZEND), fr = (e.r - e.l) * 3;
+  const fg = ctx.createRadialGradient(W / 2 + Math.sin(S.t * .3) * 20, HZ, 4, W / 2, HZ, fr);
+  fg.addColorStop(0, 'rgba(120,130,140,.12)'); fg.addColorStop(1, 'rgba(120,130,140,0)');
+  ctx.fillStyle = fg; ctx.fillRect(W / 2 - fr, HZ - fr, fr * 2, fr * 2);
+  // olhos vermelhos na escuridão
+  eyesT -= dt;
+  if (eyesT < -rnd(3, 7)) { eyesT = rnd(1, 2.2); eyesPos = rnd(-.3, .3); }
+  if (eyesT > 0) {
+    const x = W / 2 + (e.r - e.l) * eyesPos, y = HZ - (e.b - e.t) * .1, a = Math.min(1, eyesT * 2);
+    ctx.fillStyle = `rgba(255,30,30,${a})`; ctx.shadowColor = '#f00'; ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.arc(x - 4, y, 1.8, 0, 7); ctx.arc(x + 4, y, 1.8, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+  }
+  // escurecimento geral que oscila + vinheta
+  const dark = .18 + (Math.random() < .015 ? .5 : 0);
+  ctx.fillStyle = `rgba(0,0,0,${dark})`; ctx.fillRect(-20, -20, W + 40, H + 40);
+  const v = ctx.createRadialGradient(W / 2, H * .45, Math.min(W, H) * .25, W / 2, H * .45, Math.max(W, H) * .75);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.8)');
+  ctx.fillStyle = v; ctx.fillRect(-20, -20, W + 40, H + 40);
+}
+buildHorror();
+
+/* ---------- Fundo quando a câmera falha ---------- */
 function drawFallback() {
   const sky = ctx.createLinearGradient(0, 0, 0, HZ);
   sky.addColorStop(0, '#0d1b1e'); sky.addColorStop(1, '#1f4a4a');
@@ -678,8 +794,8 @@ function render(dt) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
   const sh = S.shake > 0 ? S.shake * 14 : 0;
   ctx.setTransform(dpr, 0, 0, dpr, rnd(-sh, sh) * dpr, rnd(-sh, sh) * dpr);
-  if (!camOK) drawFallback();
-  if (S.mode === 'menu' && !S.cr.length) ['eye', 'bat', 'brute'].forEach((t, i) => S.cr.push(mk(t, { ox: (i - 1) * 1.0, oy: -1.7, dist: 6 })));
+  if (BG === 'terror' || !camOK) drawHorror(dt);
+  if (S.mode === 'menu' && !S.cr.length) ['eye', 'bat', 'brute'].forEach((t, i) => S.cr.push(mk(t, { ox: (i - 1) * 1.0, oy: -2.0, dist: 6 })));
   const all = S.cr.map(c => [c.dist, () => drawCreature(c)]).concat(S.items.map(it => [it.dist, () => drawItem(it)])).sort((a, b) => b[0] - a[0]);
   all.forEach(a => a[1]());
   for (const g of S.nades) {
