@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Mira Viva AR</title>
+<meta name="claude:search" content="Jogo de tiro em realidade aumentada para celular: a câmera traseira mostra o ambiente real e criaturas aparecem flutuando nele. O jogador gira o celular para mirar e aperta os botões laterais de gatilho para disparar a arma no centro da tela. Estilo arcade em primeira pessoa, com ondas de monstros, pontuação e vida.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0d1b1e">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--acc:#ff6a2b;--ink:#fff;--glass:rgba(10,20,24,.55)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0d1b1e;color:var(--ink);font:16px/1.4 "Chakra Petch",system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+#vid,#cv{position:fixed;inset:0;width:100%;height:100%}
+#vid{object-fit:cover;background:#0d1b1e}
+#cv{touch-action:none}
+#hud{position:fixed;left:0;right:0;top:0;display:flex;gap:8px;justify-content:space-between;align-items:flex-start;padding:calc(env(safe-area-inset-top) + 10px) 12px 0;pointer-events:none}
+.pill{background:var(--glass);border-radius:12px;padding:6px 12px;font-weight:700;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#hpw{width:min(38vw,170px)}
+#hpw small{display:block;font-size:13px;opacity:.85}
+#hpb{height:10px;border-radius:6px;background:rgba(255,255,255,.2);overflow:hidden;margin-top:3px}
+#hpf{height:100%;width:100%;background:#4ee38a;transition:width .2s}
+#score{font-size:22px;text-align:center}
+#score small{display:block;font-size:13px;font-weight:500;opacity:.85}
+#ammo{pointer-events:auto;cursor:pointer;text-align:right;font-size:20px}
+#ammo small{display:block;font-size:13px;font-weight:500;opacity:.85}
+.fire{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 18vh);width:88px;height:88px;border-radius:50%;border:4px solid rgba(255,255,255,.85);background:radial-gradient(circle at 40% 35%,#ff9a6a,var(--acc) 55%,#c2410c);color:#fff;font:700 15px "Chakra Petch",sans-serif;letter-spacing:.5px;box-shadow:0 6px 20px rgba(0,0,0,.45);touch-action:none;display:grid;place-items:center}
+.fire.on{transform:scale(.9);filter:brightness(1.25)}
+#fl{left:max(14px,env(safe-area-inset-left))}
+#fr{right:max(14px,env(safe-area-inset-right))}
+#gun{position:fixed;left:50%;bottom:-6px;width:min(46vw,230px);transform:translateX(-50%);transition:transform .09s ease-out;pointer-events:none;filter:drop-shadow(0 -4px 14px rgba(0,0,0,.5))}
+#gun.kick{transform:translateX(-50%) translateY(16px) scale(.97);transition:none}
+#gun.reload{transform:translateX(-50%) translateY(40%) rotate(-18deg)}
+#flash{opacity:0}
+#gun.kick #flash{opacity:1}
+#hurt{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(220,20,20,.75));opacity:0;transition:opacity .35s}
+#banner{position:fixed;left:0;right:0;top:30%;text-align:center;font-size:clamp(30px,9vw,52px);font-weight:700;line-height:1.05;text-shadow:0 3px 16px rgba(0,0,0,.7);pointer-events:none;opacity:0;transition:opacity .3s}
+#banner small{display:block;font-size:17px;font-weight:500;margin-top:6px}
+.ov{position:fixed;inset:0;display:grid;place-items:end center;padding-bottom:calc(env(safe-area-inset-bottom) + 28px)!important;padding:20px;background:linear-gradient(180deg,rgba(13,27,30,.25),rgba(13,27,30,.9) 70%)}
+.ov[hidden]{display:none}
+.card{width:min(420px,100%);text-align:center}
+.card h1{font-size:clamp(40px,12vw,56px);line-height:1.02;margin:0 0 10px}
+.card h1 span{color:var(--acc)}
+.card p{margin:0 0 14px;opacity:.92}
+.card ul{list-style:none;padding:0;margin:0 0 20px;display:grid;gap:6px;text-align:left;background:var(--glass);border-radius:14px;padding:12px 14px;font-size:15px}
+.card ul b{color:var(--acc)}
+.btn{min-height:56px;width:100%;border:0;border-radius:16px;background:var(--acc);color:#fff;font:700 20px "Chakra Petch",sans-serif;cursor:pointer;box-shadow:0 8px 24px rgba(255,106,43,.35)}
+.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.note{font-size:13px;opacity:.8;margin-top:12px}
+#big{font-size:64px;font-weight:700;color:var(--acc);line-height:1;margin:6px 0}
+#msg{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 6px);transform:translateX(-50%);font-size:13px;background:var(--glass);padding:4px 10px;border-radius:10px;pointer-events:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+#msg:empty{display:none}
+body:not(.playing) .play-only{display:none!important}
+@media (prefers-reduced-motion:reduce){#gun,#hurt,#banner{transition:none}}
+</style>
+</head>
+<body>
+<video id="vid" playsinline muted autoplay></video>
+<canvas id="cv"></canvas>
+
+<div id="hud" class="play-only">
+  <div class="pill" id="hpw"><small>Vida</small><div id="hpb"><div id="hpf"></div></div></div>
+  <div class="pill" id="score">0<small>Onda 1</small></div>
+  <div class="pill" id="ammo">15/15<small>recarregar</small></div>
+</div>
+
+<svg id="gun" class="play-only" viewBox="0 0 200 230" aria-hidden="true">
+  <defs>
+    <radialGradient id="glow"><stop offset="0" stop-color="#fff6c2"/><stop offset=".45" stop-color="#ffb04a"/><stop offset="1" stop-color="#ff6a2b" stop-opacity="0"/></radialGradient>
+    <linearGradient id="metal" x1="0" x2="1"><stop offset="0" stop-color="#2a313b"/><stop offset=".5" stop-color="#58626f"/><stop offset="1" stop-color="#2a313b"/></linearGradient>
+  </defs>
+  <g id="flash"><circle cx="100" cy="14" r="34" fill="url(#glow)"/><path d="M100-18 106 6 128-4 110 14 132 28 106 22 100 46 94 22 68 28 90 14 72-4 94 6Z" fill="#fff3b0"/></g>
+  <path d="M82 18h36l12 104H70Z" fill="url(#metal)"/>
+  <rect x="84" y="14" width="32" height="10" rx="3" fill="#1b2027"/>
+  <rect x="90" y="16" width="20" height="5" rx="2" fill="#ff6a2b"/>
+  <path d="M88 40h24M86 62h28M84 84h32" stroke="#1b2027" stroke-width="4"/>
+  <path d="M58 84 70 122h60l12-38 10 6-8 40H56l-8-40Z" fill="#3a434f"/>
+  <path d="M36 122h128l22 108H14Z" fill="#20262e"/>
+  <path d="M50 138h100l6 30H44Z" fill="#2c343e"/>
+  <circle cx="100" cy="186" r="22" fill="#141820"/>
+  <circle cx="100" cy="186" r="14" fill="#ff6a2b"/>
+  <circle cx="96" cy="182" r="5" fill="#ffd2a8"/>
+</svg>
+
+<button class="fire play-only" id="fl" aria-label="Gatilho esquerdo">FOGO</button>
+<button class="fire play-only" id="fr" aria-label="Gatilho direito">FOGO</button>
+<div id="hurt"></div>
+<div id="banner"></div>
+<div id="msg"></div>
+
+<div class="ov" id="menu">
+  <div class="card">
+    <h1>Mira <span>Viva</span></h1>
+    <p>Criaturas estão invadindo o lugar onde você está. Use a câmera para encontrá-las e acabe com elas antes que cheguem perto.</p>
+    <ul>
+      <li><b>Mirar:</b> gire o celular ao seu redor (giroscópio). Sem giroscópio, arraste o dedo na tela.</li>
+      <li><b>Atirar:</b> aperte qualquer botão lateral <b>FOGO</b> — segure para rajada.</li>
+      <li><b>Setas</b> nas bordas mostram onde estão as criaturas fora da tela.</li>
+      <li>Segure o celular <b>em pé</b> (retrato).</li>
+    </ul>
+    <button class="btn" id="start">Começar caçada</button>
+    <div class="note" id="rec"></div>
+  </div>
+</div>
+
+<div class="ov" id="over" hidden>
+  <div class="card">
+    <h1>Fim de <span>jogo</span></h1>
+    <div id="big">0</div>
+    <p id="ovinfo"></p>
+    <button class="btn" id="again">Jogar de novo</button>
+  </div>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), vid = $('vid'), gun = $('gun');
+const D = Math.PI / 180;
+const wrap = a => ((a % 360) + 540) % 360 - 180;
+const rnd = (a, b) => a + Math.random() * (b - a);
+let W, H, PPD, K, CY;
+
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  PPD = Math.max(W, H) / 62;          // pixels por grau (FOV aprox. da câmera)
+  K = Math.min(W, H) * 0.55;          // escala de tamanho por distância
+  CY = H * 0.45;                       // altura da mira
+}
+addEventListener('resize', resize); resize();
+
+/* ---------- Recorde ---------- */
+let best = 0;
+try { best = +localStorage.getItem('miraviva-best') || 0; } catch (e) {}
+const showRec = () => { $('rec').textContent = best ? 'Recorde: ' + best + ' pontos' : ''; };
+showRec();
+
+/* ---------- Visão (giroscópio ou arrastar) ---------- */
+const view = { yaw: 0, pitch: 0, ty: 0, tp: 0, gyro: false };
+function onOri(e) {
+  if (e.alpha == null || e.beta == null) return;
+  view.gyro = true;
+  const a = e.alpha * D, b = e.beta * D, g = (e.gamma || 0) * D;
+  const cA = Math.cos(a), sA = Math.sin(a), cB = Math.cos(b), sB = Math.sin(b), cG = Math.cos(g), sG = Math.sin(g);
+  // direção da câmera traseira = -Z do aparelho em coordenadas do mundo
+  const fx = -(cG * sA * sB + cA * sG), fy = -(sA * sG - cA * cG * sB), fz = -(cB * cG);
+  view.ty = Math.atan2(fx, fy) / D;
+  view.tp = Math.asin(Math.max(-1, Math.min(1, fz))) / D;
+}
+let drag = null;
+cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+addEventListener('pointermove', e => {
+  if (!drag || drag.id !== e.pointerId || view.gyro) return;
+  view.ty -= (e.clientX - drag.x) / PPD * 1.2;
+  view.tp = Math.max(-50, Math.min(60, view.tp + (e.clientY - drag.y) / PPD * 1.2));
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+addEventListener('pointerup', e => { if (drag && drag.id === e.pointerId) drag = null; });
+const keys = {};
+addEventListener('keydown', e => { keys[e.key] = 1; if (e.key === ' ') { e.preventDefault(); if (!e.repeat) press(1); } if (e.key === 'r') reload(); });
+addEventListener('keyup', e => { keys[e.key] = 0; if (e.key === ' ') press(-1); });
+
+/* ---------- Som (sintetizado) ---------- */
+let AC = null;
+function tone(f, d, type = 'square', v = .15, f2) {
+  if (!AC) return;
+  const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
+  o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d);
+}
+function noise(d, v = .25) {
+  if (!AC) return;
+  const n = AC.sampleRate * d, buf = AC.createBuffer(1, n, AC.sampleRate), ch = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
+  const s = AC.createBufferSource(), g = AC.createGain();
+  s.buffer = buf; g.gain.value = v; s.connect(g).connect(AC.destination); s.start();
+}
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+
+/* ---------- Criaturas ---------- */
+const TYPES = {
+  eye:   { hp: 2, spd: 1.0, r: 1.0, pts: 100, dmg: 8,  name: 'Olhudo' },
+  bat:   { hp: 1, spd: 1.9, r: .75, pts: 150, dmg: 5,  name: 'Asa-Espinho' },
+  brute: { hp: 5, spd: .55, r: 1.45, pts: 350, dmg: 16, name: 'Brutamonte' }
+};
+const S = { mode: 'menu', t: 0, score: 0, hp: 100, wave: 1, ammo: 15, max: 15, reloading: 0, cr: [], parts: [], tracer: 0, toSpawn: 0, spawnT: 0, pause: 0, combo: 0, comboT: 0, kills: 0, shots: 0, hits: 0, firing: 0, fireCd: 0 };
+
+function spawn(near) {
+  const pool = S.wave < 2 ? ['eye', 'eye', 'bat'] : S.wave < 4 ? ['eye', 'bat', 'bat', 'brute'] : ['eye', 'bat', 'brute', 'brute', 'bat'];
+  const t = pool[Math.random() * pool.length | 0];
+  const spread = near ? 35 : Math.min(170, 70 + S.wave * 20);
+  S.cr.push({ t, yaw: view.yaw + rnd(-spread, spread), pitch: rnd(-6, 22), dist: rnd(11, 15), hp: TYPES[t].hp, ph: rnd(0, 6), hit: 0, atk: 1, lunge: 0, blink: 0 });
+}
+function proj(c) {
+  const s = TYPES[c.t].r * K / c.dist;
+  const bob = Math.sin(S.t * (c.t === 'bat' ? 6 : 2) + c.ph) * s * .15;
+  return { x: W / 2 + wrap(c.yaw - view.yaw) * PPD, y: CY - (c.pitch - view.pitch) * PPD + bob, s: s * (1 + c.lunge * .25) };
+}
+
+/* desenhos originais em unidade 50 */
+function drawEye(c, t) {
+  // tentáculos
+  ctx.strokeStyle = '#7b3fa8'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+  for (let i = 0; i < 5; i++) {
+    const bx = -28 + i * 14; ctx.beginPath(); ctx.moveTo(bx, 20);
+    for (let k = 1; k <= 4; k++) ctx.lineTo(bx + Math.sin(t * 5 + i + k) * 7, 20 + k * 11);
+    ctx.stroke();
+  }
+  const g = ctx.createRadialGradient(-12, -16, 6, 0, 0, 46);
+  g.addColorStop(0, '#d39bff'); g.addColorStop(1, '#5b2390');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 42, 0, 7); ctx.fill();
+  // espinhos
+  ctx.fillStyle = '#3d1563';
+  for (let i = 0; i < 7; i++) { const a = -2.6 + i * .35; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 38, Math.sin(a) * 38); ctx.lineTo(Math.cos(a) * 56, Math.sin(a) * 56); ctx.lineTo(Math.cos(a + .14) * 40, Math.sin(a + .14) * 40); ctx.fill(); }
+  const bl = c.blink > 0 ? .1 : 1;
+  ctx.save(); ctx.scale(1, bl);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, -2, 24, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffcf1f'; ctx.beginPath(); ctx.arc(0, 0, 13, 0, 7); ctx.fill();
+  ctx.fillStyle = '#111'; ctx.beginPath(); ctx.ellipse(0, 0, 4, 10, 0, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function drawBat(c, t) {
+  const f = Math.sin(t * 18 + c.ph);
+  ctx.fillStyle = '#6e0f1f';
+  for (const sd of [-1, 1]) {
+    ctx.save(); ctx.scale(sd, 1); ctx.rotate(f * .45);
+    ctx.beginPath(); ctx.moveTo(10, -6); ctx.quadraticCurveTo(50, -40, 78, -14);
+    ctx.lineTo(64, -2); ctx.lineTo(58, 12); ctx.lineTo(44, 4); ctx.lineTo(34, 18); ctx.lineTo(22, 8); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  const g = ctx.createRadialGradient(-6, -8, 3, 0, 0, 28);
+  g.addColorStop(0, '#e2384f'); g.addColorStop(1, '#5a0a18');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, 22, 26, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-14, -18); ctx.lineTo(-20, -40); ctx.lineTo(-4, -22); ctx.moveTo(14, -18); ctx.lineTo(20, -40); ctx.lineTo(4, -22); ctx.fill();
+  ctx.fillStyle = '#7dffef'; ctx.shadowColor = '#7dffef'; ctx.shadowBlur = 12;
+  ctx.beginPath(); ctx.arc(-8, -6, 5, 0, 7); ctx.arc(8, -6, 5, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(-8, 8); ctx.lineTo(-5, 18); ctx.lineTo(-2, 8); ctx.moveTo(2, 8); ctx.lineTo(5, 18); ctx.lineTo(8, 8); ctx.fill();
+}
+function drawBrute(c, t) {
+  const g = ctx.createLinearGradient(0, -45, 0, 45);
+  g.addColorStop(0, '#8fb04a'); g.addColorStop(1, '#3f5a1c');
+  ctx.fillStyle = '#d9d2b8';
+  ctx.beginPath(); ctx.moveTo(-30, -30); ctx.quadraticCurveTo(-56, -50, -50, -72); ctx.quadraticCurveTo(-40, -48, -18, -40); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(30, -30); ctx.quadraticCurveTo(56, -50, 50, -72); ctx.quadraticCurveTo(40, -48, 18, -40); ctx.fill();
+  ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-44, -42, 88, 86, 26) : ctx.rect(-44, -42, 88, 86); ctx.fill();
+  ctx.fillStyle = '#5d6b72';
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-38, -40, 76, 18, 8) : ctx.rect(-38, -40, 76, 18); ctx.fill();
+  ctx.fillStyle = '#ff3b1f'; ctx.shadowColor = '#ff3b1f'; ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.moveTo(-26, -12); ctx.lineTo(-8, -6); ctx.lineTo(-24, -2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(26, -12); ctx.lineTo(8, -6); ctx.lineTo(24, -2); ctx.fill(); ctx.shadowBlur = 0;
+  const m = 6 + Math.abs(Math.sin(t * 3 + c.ph)) * 8;
+  ctx.fillStyle = '#1d140f'; ctx.beginPath(); ctx.ellipse(0, 18, 24, m, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#f4efe0';
+  for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(i * 9 - 4, 18 - m + 1); ctx.lineTo(i * 9, 18 - m + 9); ctx.lineTo(i * 9 + 4, 18 - m + 1); ctx.fill(); }
+}
+const DRAW = { eye: drawEye, bat: drawBat, brute: drawBrute };
+
+function drawCreature(c) {
+  const p = proj(c);
+  if (p.x < -p.s * 2 || p.x > W + p.s * 2 || p.y < -p.s * 2 || p.y > H + p.s * 2) return p;
+  ctx.save();
+  // sombra no "chão"
+  ctx.globalAlpha = .25; ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.ellipse(p.x, p.y + p.s * 1.5, p.s * .8, p.s * .2, 0, 0, 7); ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.translate(p.x, p.y); ctx.scale(p.s / 50, p.s / 50);
+  DRAW[c.t](c, S.t);
+  if (c.hit > 0) { ctx.globalAlpha = c.hit * 4; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, 50, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+  ctx.restore();
+  const T = TYPES[c.t];
+  if (T.hp > 1 && c.hp < T.hp) {
+    const w = p.s * 1.4;
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(p.x - w / 2, p.y - p.s * 1.35, w, 6);
+    ctx.fillStyle = '#ff5a3c'; ctx.fillRect(p.x - w / 2, p.y - p.s * 1.35, w * c.hp / T.hp, 6);
+  }
+  return p;
+}
+
+function drawArrow(c, p) {
+  const dx = p.x - W / 2, dy = p.y - CY;
+  if (Math.abs(dx) < W / 2 + p.s * .5 && p.y > -p.s * .5 && p.y < H + p.s * .5) return;
+  const a = Math.atan2(dy, dx), rx = W / 2 - 34, ry = H / 2 - 70;
+  const x = W / 2 + Math.cos(a) * rx, y = CY + Math.sin(a) * ry;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+  ctx.fillStyle = c.dist < 2.2 ? '#ff3030' : 'rgba(255,255,255,.85)';
+  ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 2;
+  const sc = c.dist < 4 ? 1.4 : 1;
+  ctx.beginPath(); ctx.moveTo(16 * sc, 0); ctx.lineTo(-10 * sc, -11 * sc); ctx.lineTo(-4 * sc, 0); ctx.lineTo(-10 * sc, 11 * sc); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+/* fundo de demonstração quando não há câmera */
+function drawFallback() {
+  const hz = CY + view.pitch * PPD;
+  const sky = ctx.createLinearGradient(0, hz - H, 0, hz);
+  sky.addColorStop(0, '#0d1b1e'); sky.addColorStop(1, '#1f4a4a');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  const fl = ctx.createLinearGradient(0, hz, 0, hz + H);
+  fl.addColorStop(0, '#2c5650'); fl.addColorStop(1, '#0f2523');
+  ctx.fillStyle = fl; ctx.fillRect(0, hz, W, H);
+  ctx.strokeStyle = 'rgba(160,230,210,.18)'; ctx.lineWidth = 1;
+  for (let g = -180; g < 180; g += 12) {
+    const x = W / 2 + wrap(g - view.yaw) * PPD;
+    if (x < -W || x > 2 * W) continue;
+    ctx.beginPath(); ctx.moveTo(x, hz); ctx.lineTo(W / 2 + (x - W / 2) * 6, hz + H); ctx.stroke();
+  }
+  for (let i = 1; i < 9; i++) { const y = hz + (H * 1.2) * (i / 9) ** 2; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  // "estrelas" presas ao mundo para dar noção de giro
+  ctx.fillStyle = 'rgba(255,255,255,.5)';
+  for (let i = 0; i < 40; i++) {
+    const yw = i * 47 % 360 - 180, pt = 8 + (i * 29 % 50);
+    const x = W / 2 + wrap(yw - view.yaw) * PPD, y = CY - (pt - view.pitch) * PPD;
+    if (x > -5 && x < W + 5 && y < hz) ctx.fillRect(x, y, 2, 2);
+  }
+}
+
+function drawCrosshair() {
+  const hot = S.cr.some(c => { const p = proj(c); return Math.hypot(p.x - W / 2, p.y - CY) < p.s * .9; });
+  ctx.strokeStyle = hot ? '#ff4d2e' : '#fff'; ctx.lineWidth = 2.5;
+  ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4;
+  const r = hot ? 16 : 20;
+  ctx.beginPath(); ctx.arc(W / 2, CY, r, 0, 7); ctx.stroke();
+  ctx.beginPath();
+  for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(W / 2 + a * (r - 7), CY + b * (r - 7)); ctx.lineTo(W / 2 + a * (r + 9), CY + b * (r + 9)); }
+  ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.fillStyle = hot ? '#ff4d2e' : '#fff'; ctx.fillRect(W / 2 - 1.5, CY - 1.5, 3, 3);
+}
+
+/* ---------- Tiro ---------- */
+function updAmmo() {
+  $('ammo').firstChild.nodeValue = S.reloading > 0 ? '...' : S.ammo + '/' + S.max;
+  $('ammo').lastChild.textContent = S.reloading > 0 ? 'aguarde' : S.ammo ? 'recarregar' : 'vazio!';
+}
+function reload() {
+  if (S.mode !== 'play' || S.reloading > 0 || S.ammo === S.max) return;
+  S.reloading = 1.1; gun.classList.add('reload'); tone(300, .12, 'triangle', .12, 600); updAmmo();
+}
+function shoot() {
+  if (S.mode !== 'play' || S.reloading > 0) return;
+  if (S.ammo <= 0) { tone(120, .06, 'square', .08); reload(); return; }
+  S.ammo--; S.shots++; updAmmo();
+  gun.classList.add('kick'); setTimeout(() => gun.classList.remove('kick'), 70);
+  S.tracer = .07; noise(.12, .3); tone(900, .1, 'square', .08, 140); buzz(15);
+  let target = null, tp;
+  for (const c of S.cr) {
+    const p = proj(c);
+    if (Math.hypot(p.x - W / 2, p.y - CY) < p.s * .9 && (!target || c.dist < target.dist)) { target = c; tp = p; }
+  }
+  if (target) {
+    S.hits++; target.hp--; target.hit = .2; target.dist += .5;
+    tone(1400, .05, 'sine', .12);
+    for (let i = 0; i < 6; i++) S.parts.push(part(W / 2, CY, '#ffe08a', 260));
+    if (target.hp <= 0) kill(target, tp);
+  }
+  if (S.ammo === 0) setTimeout(reload, 150);
+}
+function part(x, y, col, sp) { const a = rnd(0, 7), v = rnd(sp * .3, sp); return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: rnd(.4, .8), col, r: rnd(2, 6) }; }
+function kill(c, p) {
+  S.cr.splice(S.cr.indexOf(c), 1);
+  S.combo = S.comboT > 0 ? S.combo + 1 : 1; S.comboT = 2.2; S.kills++;
+  const pts = TYPES[c.t].pts * Math.min(S.combo, 5);
+  S.score += pts; updScore();
+  const col = { eye: '#b06cff', bat: '#e2384f', brute: '#8fb04a' }[c.t];
+  for (let i = 0; i < 28; i++) S.parts.push(part(p.x, p.y, i % 3 ? col : '#fff', p.s * 6 + 100));
+  S.parts.push({ x: p.x, y: p.y - p.s, vx: 0, vy: -50, life: 1, txt: '+' + pts + (S.combo > 1 ? ' x' + Math.min(S.combo, 5) : ''), col: '#fff' });
+  noise(.25, .35); tone(220, .25, 'sawtooth', .1, 60); buzz(40);
+}
+const firePresses = new Set();
+function press(d) { /* teclado */ S.firing = Math.max(0, S.firing + d); if (d > 0) { shoot(); S.fireCd = .32; } }
+for (const b of [$('fl'), $('fr')]) {
+  b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (_) {} firePresses.add(e.pointerId); b.classList.add('on'); shoot(); S.fireCd = .32; });
+  const up = e => { firePresses.delete(e.pointerId); b.classList.remove('on'); };
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+$('ammo').addEventListener('pointerdown', e => { e.stopPropagation(); reload(); });
+
+/* ---------- HUD ---------- */
+function updScore() { $('score').firstChild.nodeValue = S.score; $('score').lastChild.textContent = 'Onda ' + S.wave; }
+function updHp() { const f = $('hpf'); f.style.width = Math.max(0, S.hp) + '%'; f.style.background = S.hp > 50 ? '#4ee38a' : S.hp > 25 ? '#ffc93c' : '#ff4d4d'; }
+let bannerT = 0;
+function banner(h, sub) { const b = $('banner'); b.innerHTML = ''; b.append(h); if (sub) { const s = document.createElement('small'); s.textContent = sub; b.append(s); } b.style.opacity = 1; bannerT = 1.8; }
+function hurt(n) {
+  S.hp -= n; updHp(); $('hurt').style.opacity = 1; setTimeout(() => $('hurt').style.opacity = 0, 180);
+  tone(110, .3, 'sawtooth', .18, 50); buzz([60, 40, 60]);
+  if (S.hp <= 0) gameOver();
+}
+function startWave() {
+  S.toSpawn = 4 + S.wave * 2; S.spawnT = .5; S.pause = 0;
+  banner('Onda ' + S.wave, S.wave === 1 ? 'Gire o celular e procure as criaturas' : 'Elas estão mais rápidas!');
+  updScore();
+}
+function gameOver() {
+  S.mode = 'over'; document.body.classList.remove('playing');
+  const acc = S.shots ? Math.round(S.hits / S.shots * 100) : 0;
+  const rec = S.score > best;
+  if (rec) { best = S.score; try { localStorage.setItem('miraviva-best', best); } catch (e) {} }
+  $('big').textContent = S.score;
+  $('ovinfo').textContent = (rec ? 'Novo recorde! ' : 'Recorde: ' + best + '. ') + 'Onda ' + S.wave + ' · ' + S.kills + ' criaturas · precisão ' + acc + '%';
+  $('over').hidden = false; showRec();
+}
+function newGame() {
+  Object.assign(S, { mode: 'play', score: 0, hp: 100, wave: 1, ammo: 15, reloading: 0, cr: [], parts: [], combo: 0, comboT: 0, kills: 0, shots: 0, hits: 0 });
+  gun.classList.remove('reload');
+  updHp(); updAmmo(); document.body.classList.add('playing');
+  $('menu').hidden = true; $('over').hidden = true;
+  startWave(); spawn(true);
+}
+
+/* ---------- Início: câmera + sensores ---------- */
+let camOK = false;
+async function begin() {
+  const btn = $('start'); btn.disabled = true; btn.textContent = 'Abrindo câmera...';
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume(); } catch (e) {}
+  try {
+    if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') await DeviceOrientationEvent.requestPermission();
+  } catch (e) {}
+  addEventListener('deviceorientation', onOri);
+  if (!camOK) {
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      vid.srcObject = st; await vid.play(); camOK = true;
+    } catch (e) {
+      camOK = false;
+      $('msg').textContent = location.protocol !== 'https:' && location.hostname !== 'localhost'
+        ? 'Câmera exige site em HTTPS — modo demonstração'
+        : 'Câmera indisponível aqui — modo demonstração';
+    }
+  }
+  setTimeout(() => { if (!view.gyro && S.mode === 'play') $('msg').textContent = ($('msg').textContent ? $('msg').textContent + ' · ' : '') + 'Sem giroscópio: arraste para mirar'; }, 1500);
+  btn.disabled = false; btn.textContent = 'Começar caçada';
+  newGame();
+}
+$('start').addEventListener('click', begin);
+$('again').addEventListener('click', newGame);
+
+/* ---------- Laço principal ---------- */
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; S.t += dt;
+  // teclado (computador)
+  if (!view.gyro) {
+    if (keys.ArrowLeft) view.ty -= 70 * dt; if (keys.ArrowRight) view.ty += 70 * dt;
+    if (keys.ArrowUp) view.tp = Math.min(60, view.tp + 50 * dt); if (keys.ArrowDown) view.tp = Math.max(-50, view.tp - 50 * dt);
+  }
+  if (S.mode === 'menu') view.ty += 6 * dt;
+  const k = view.gyro ? .35 : .5;
+  view.yaw = wrap(view.yaw + wrap(view.ty - view.yaw) * k);
+  view.pitch += (view.tp - view.pitch) * k;
+
+  if (S.mode === 'play') {
+    if (S.firing > 0 || firePresses.size) { S.fireCd -= dt; if (S.fireCd <= 0) { shoot(); S.fireCd = .16; } }
+    if (S.reloading > 0) { S.reloading -= dt; if (S.reloading <= 0) { S.ammo = S.max; gun.classList.remove('reload'); tone(700, .08, 'square', .1); updAmmo(); } }
+    if (S.comboT > 0) S.comboT -= dt;
+    if (S.toSpawn > 0) { S.spawnT -= dt; if (S.spawnT <= 0) { spawn(false); S.toSpawn--; S.spawnT = Math.max(.6, 2.4 - S.wave * .2) * rnd(.6, 1.3); } }
+    else if (!S.cr.length) { S.pause += dt; if (S.pause > 1.6) { S.wave++; S.hp = Math.min(100, S.hp + 15); updHp(); startWave(); } }
+    const sp = .7 + S.wave * .1;
+    for (const c of S.cr) {
+      const T = TYPES[c.t];
+      c.hit = Math.max(0, c.hit - dt); c.lunge = Math.max(0, c.lunge - dt * 3);
+      c.blink = c.blink > 0 ? c.blink - dt : Math.random() < .005 ? .12 : 0;
+      c.yaw += Math.sin(S.t * .8 + c.ph) * dt * (c.t === 'bat' ? 26 : 6);
+      c.pitch += Math.cos(S.t * .6 + c.ph) * dt * 3;
+      if (c.dist > 1.9) c.dist -= T.spd * sp * dt;
+      else { c.atk -= dt; if (c.atk <= 0) { c.atk = 1.5; c.lunge = 1; hurt(T.dmg); if (S.mode !== 'play') break; } }
+    }
+  }
+  if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').style.opacity = 0; }
+
+  // desenho
+  ctx.clearRect(0, 0, W, H);
+  if (!camOK) drawFallback();
+  if (S.mode === 'menu' && !S.cr.length) { for (let i = 0; i < 3; i++) { spawn(true); } S.cr.forEach((c, i) => { c.t = ['eye', 'bat', 'brute'][i]; c.hp = TYPES[c.t].hp; c.yaw = view.yaw - 10 + i * 10; c.dist = 6; c.pitch = 19 + (i === 1 ? 3 : 0); }); }
+  if (S.mode === 'menu') S.cr.forEach(c => c.yaw += 6 * dt);
+  const sorted = [...S.cr].sort((a, b) => b.dist - a.dist);
+  const ps = sorted.map(c => [c, drawCreature(c)]);
+  if (S.mode === 'play') ps.forEach(([c, p]) => drawArrow(c, p));
+  for (let i = S.parts.length - 1; i >= 0; i--) {
+    const q = S.parts[i]; q.life -= dt; if (q.life <= 0) { S.parts.splice(i, 1); continue; }
+    q.x += q.vx * dt; q.y += q.vy * dt; if (!q.txt) q.vy += 500 * dt;
+    ctx.globalAlpha = Math.min(1, q.life * 2); ctx.fillStyle = q.col;
+    if (q.txt) { ctx.font = '700 22px "Chakra Petch",sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(q.txt, q.x, q.y); ctx.fillText(q.txt, q.x, q.y); }
+    else { ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 7); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+  if (S.mode === 'play') {
+    if (S.tracer > 0) {
+      S.tracer -= dt;
+      const gr = gun.getBoundingClientRect(), mx = gr.left + gr.width / 2, my = gr.top + gr.height * .08;
+      ctx.strokeStyle = 'rgba(255,214,120,.9)'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(W / 2, CY); ctx.stroke();
+    }
+    drawCrosshair();
+  }
+  requestAnimationFrame(frame);
+}
+// no menu, criaturas ficam paradas no lugar
+S.mode = 'menu';
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
